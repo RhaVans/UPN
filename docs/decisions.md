@@ -89,5 +89,58 @@ This document tracks all formal architectural decisions, options considered, tra
 
 ---
 
+---
+
+### ADR-006: Decimal Representation in Persistence (DEL-03)
+- **Date (UTC):** 2026-10-20T05:55:00Z
+- **Status:** Accepted
+- **Related IDs:** DEL-03, DOM-01, DOM-03, LED-06
+- **Context:**
+  The domain model uses `u128` integer units to represent minor currency units (such as 18-decimal testnet tokens or large fiat numbers). SQLite standard `INTEGER` is a signed 64-bit integer, capped at $2^{63}-1 \approx 9.22 \times 10^{18}$. An 18-decimal token with quantity $\ge 9.3$ would overflow a signed 64-bit integer.
+- **Options considered:**
+  1. SQLite `INTEGER`: Simple, but overflows for token amounts $\ge 9.3 \times 10^{18}$ wei.
+  2. SQLite `TEXT`: Stores the exact decimal string of the `u128` integer.
+- **Decision:**
+  Store minor units as exact non-negative decimal string (`TEXT`) in SQLite columns named `amount_units`, and the ISO asset code as `asset VARCHAR(16)`. The application parses `u128` using checked parsing.
+- **Consequences / trade-offs:**
+  Eliminates any risk of integer truncation or overflow for large amounts and 18-decimal assets, maintaining complete mathematical precision.
+- **Needs founder approval?** No (Delegated decision DEL-03).
+
+---
+
+### ADR-007: Idempotency Storage Backend (DEL-10)
+- **Date (UTC):** 2026-10-20T05:55:00Z
+- **Status:** Accepted
+- **Related IDs:** DEL-10, DB-04, DB-05, IDEM-01, IDEM-02, IDEM-03
+- **Context:**
+  Idempotency keys and request/response records must be persisted reliably. Under §11.2, operations must be atomic with state transitions and ledger updates.
+- **Options considered:**
+  1. In-memory map: Simple, but lost on application restart (violates T-PER-01).
+  2. In-database SQLite table `idempotency_records`: Transactional, durable across restarts, supports atomic reservation locks.
+- **Decision:**
+  Use an in-database table `idempotency_records` in SQLite. During request processing, the key is inserted or checked in the same database connection/transaction.
+- **Consequences / trade-offs:**
+  Provides full ACID compliance, zero extra background daemon dependencies, and robust crash recovery.
+- **Needs founder approval?** No (Delegated decision DEL-10).
+
+---
+
+### ADR-008: SQLx Query Style and Migrations (DEL-12)
+- **Date (UTC):** 2026-10-20T05:55:00Z
+- **Status:** Accepted
+- **Related IDs:** DEL-12, HAZ-4, DB-01
+- **Context:**
+  `sqlx::query!` macros require compile-time database access via `DATABASE_URL` or pre-generated `sqlx-data.json`. On a mobile phone environment, maintaining an external database during build time introduces friction and build failures (HAZ-4).
+- **Options considered:**
+  1. `sqlx::query!` with compile-time checks: Requires active database or static offline metadata cache.
+  2. `sqlx::query` runtime-checked queries: Compiles without `DATABASE_URL`, builds cleanly and quickly in memory-constrained environments.
+- **Decision:**
+  Use `sqlx::query` and `sqlx::query_as` runtime queries, combined with explicit SQL migration files executed automatically at connection setup or test harness startup via an embedded migration runner.
+- **Consequences / trade-offs:**
+  Avoids compiler dependencies on offline files or background database services while providing complete SQL migration coverage and test repeatability.
+- **Needs founder approval?** No (Delegated decision DEL-12).
+
+---
+
 ## Proposals (Out-of-Scope Register)
 *No out-of-scope features currently proposed.*

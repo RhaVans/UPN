@@ -194,3 +194,72 @@ This chronological log tracks all implementation activities, command executions,
   - None.
 - **Next step:**
   - Commit Phase 1 changes to Git, synchronize `report.md` to `/storage/emulated/0/UPN/report.md`, and commence Phase 2 (Ledger and Storage).
+
+---
+
+## 2026-10-20T06:05:00Z — Phase 2 — Double-Entry Ledger and Storage Engine
+
+- **Requirement IDs addressed:** LED-01, LED-02, LED-03, LED-04, LED-05, LED-06, LED-07, LED-08, DB-01, DB-02, DB-03, DB-04, DB-05, DB-06, IDEM-01, IDEM-02, IDEM-03, T-LED-01, T-LED-02, T-LED-03, T-LED-04, T-LED-05, T-LED-06, T-LED-07, T-LED-08, T-PER-01, T-PER-04, DEL-03, DEL-10, DEL-12.
+- **Files changed (created / modified / deleted):**
+  - Created: `migrations/001_initial_schema.sql`
+  - Created: `src/ledger/mod.rs`
+  - Created: `src/ledger/account.rs`
+  - Created: `src/ledger/entry.rs`
+  - Created: `src/ledger/engine.rs`
+  - Created: `src/ledger/reversal.rs`
+  - Created: `src/ledger/error.rs`
+  - Created: `src/storage/mod.rs`
+  - Created: `src/storage/db.rs`
+  - Created: `src/storage/ledger_repo.rs`
+  - Created: `src/storage/payment_repo.rs`
+  - Created: `src/storage/idempotency.rs`
+  - Created: `src/storage/error.rs`
+  - Created: `tests/phase2_ledger_tests.rs`
+  - Created: `docs/ledger-model.md`
+  - Modified: `docs/decisions.md` (ADR-006 through ADR-008 added)
+  - Modified: `Cargo.toml` (Added `tokio`, `sqlx`, `serde_json`, `sha2`, `hex`)
+  - Modified: `src/lib.rs` (Exported `ledger` and `storage`)
+- **Commands run (exact), with exit codes:**
+  1. `cargo check -j 2` (exit 101: `idna_adapter` requires rustc 1.86 / `icu_*` requires 1.88)
+  2. `cargo update url --precise 2.5.0` (exit 0: downgraded url to 2.5.0, removed Rust 1.88 dependencies)
+  3. `cargo check -j 2` (exit 0: compiled sqlx, tokio, and dependencies cleanly)
+  4. `cargo test --test phase2_ledger_tests -j 2` (exit 101: unused import `PaymentState`)
+  5. `cargo test --test phase2_ledger_tests -j 2` (exit 0: 11 tests passed in 0.93s)
+  6. `cargo test -j 2` (exit 0: all 17 tests passed across all test suites)
+  7. `cargo fmt --all -- --check` (exit 1: formatting diff found)
+  8. `cargo fmt --all` (exit 0)
+  9. `cargo fmt --all -- --check` (exit 0)
+  10. `cargo clippy --all-targets -- -D warnings` (exit 101: arithmetic_side_effects on `DateTime + Duration`)
+  11. `cargo fmt --all && cargo clippy --all-targets -- -D warnings` (exit 0: zero warnings, zero clippy findings)
+  12. `grep -rnE "sqlx|axum|reqwest|hyper|tokio" src/domain/` (exit 1: 0 matches, ARC-03 strictly verified)
+- **Test results (real summary line):**
+  - `tests/phase1_domain_tests.rs`: `test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s`
+  - `tests/phase2_ledger_tests.rs`: `test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s`
+  - Total automated tests passing: 17/17 passed.
+  - Detailed tests verified:
+    - `test_t_led_01_valid_balanced_entry_posts_successfully`: Valid 2-line balanced entry posted atomically to SQLite and updated account balances accurately.
+    - `test_t_led_02_unbalanced_entry_is_rejected`: Unbalanced entry (debits != credits) rejected by `LedgerEngine` with typed `UnbalancedLines` error.
+    - `test_t_led_03_single_line_entry_is_rejected`: Entry with < 2 lines rejected with `TooFewLines(1)`.
+    - `test_t_led_04_mixed_asset_without_conversion_is_rejected`: Multi-asset entry without conversion rejected with `MixedAssetsWithoutConversion`.
+    - `test_t_led_05_immutability_enforced_by_triggers`: Direct `UPDATE` and `DELETE` on posted journal entries strictly aborted by SQLite database triggers with `LED-04 Violation`.
+    - `test_t_led_06_compensating_reversal_balances_entry`: Reversal entry inverts DR/CR, references original entry in `reversals` table, and restores net balances strictly to zero; duplicate reversal prevented.
+    - `test_t_led_07_zero_amount_line_is_rejected`: Zero-amount lines rejected with `ZeroAmountLine`.
+    - `test_t_led_08_account_balance_calculation_matches_lines`: Multi-line transaction balances computed accurately across Asset, Expense, and Liability normal balance conventions.
+    - `test_t_per_01_persistence_across_connection_restarts`: File-based SQLite database closed, re-opened, and verified all intents, entries, and account balances are durable across restarts.
+    - `test_t_per_04_wal_mode_active`: Verified SQLite database operates in WAL journal mode (`PRAGMA journal_mode` returns `wal`).
+    - `test_idempotency_store_scenarios`: Verified atomic acquisition (`IN_FLIGHT`), concurrent lock denial, completion caching (`IDEM-01`), and payload mismatch rejection (`IDEM-02`).
+- **Errors and resolutions:**
+  - *Error 1 (Url / Idna MSRV conflict):* Transitive dependency `url 2.5.8` pulled `idna 1.1.0` -> `icu_*` requiring Rust 1.88. Resolution: executed `cargo update url --precise 2.5.0`, eliminating the Rust 1.88 dependency tree.
+  - *Error 2 (DateTime arithmetic side effects):* Clippy rejected `now + Duration::seconds(60)`. Resolution: replaced with checked arithmetic `now.checked_add_signed(Duration::seconds(60)).ok_or(...)`.
+- **Decisions made:**
+  - Recorded ADR-006: Decimal representation in persistence — Minor units stored as exact non-negative decimal string (`TEXT`) in SQLite to prevent 64-bit overflow on large amounts/tokens (DEL-03).
+  - Recorded ADR-007: Idempotency storage backend — In-database SQLite table `idempotency_records` ensuring transactional atomicity with state updates and ledger lines (DEL-10).
+  - Recorded ADR-008: SQLx query style and migrations — `sqlx::query` runtime queries and embedded SQL migration runner, avoiding compile-time `DATABASE_URL` requirements (DEL-12).
+- **Approvals received:**
+  - Self-contained phase progression within authorized $0 budget and offline sandbox boundary.
+- **Not done / limitations:**
+  - Mock payment provider and orchestrator deferred to Phase 3.
+- **Blockers / questions for founder:**
+  - None.
+- **Next step:**
+  - Commit Phase 2 changes to Git, synchronize `report.md` to `/storage/emulated/0/UPN/report.md`, and commence Phase 3 (Simulator & Orchestration).
