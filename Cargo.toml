@@ -1,0 +1,28 @@
+[package]
+name = "upn"
+version = "0.1.0"
+edition = "2021"
+authors = ["UPN Engineering Team"]
+description = "Universal Payment Network (UPN) Sandbox Prototype"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
+uuid = { version = "=1.11.1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+
+[lints.rust]
+warnings = "deny"
+unsafe_code = "deny"
+
+[lints.clippy]
+# Zero warning gate
+all = { level = "deny", priority = -1 }
+# Prevent hidden panics in non-test code
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+# Overflow checks
+arithmetic_side_effects = "deny"
