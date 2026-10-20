@@ -8,3 +8,6 @@
 *.pem
 *.env
 .scratch*
+report.md
+UPN_MASTER_SPEC.md
+AGENT_BUILD_SPEC.md
