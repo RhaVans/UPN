@@ -1314,10 +1314,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "hex",
+ "hmac",
  "serde",
  "serde_json",
  "sha2",
  "sqlx",
+ "subtle",
  "thiserror",
  "tokio",
  "uuid",

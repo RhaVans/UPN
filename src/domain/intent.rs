@@ -67,6 +67,11 @@ impl PaymentIntent {
         })
     }
 
+    /// Checks whether advancing the intent's payment state to new_state is permissible.
+    pub fn can_transition_to(&self, new_state: PaymentState) -> bool {
+        PaymentState::can_transition(self.state, new_state)
+    }
+
     /// Advance the intent's payment state through the central state transition rules (SM-01).
     pub fn transition_to(&mut self, new_state: PaymentState) -> Result<(), DomainError> {
         let valid_next = PaymentState::transition(self.state, new_state)?;

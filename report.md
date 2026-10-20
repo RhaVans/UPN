@@ -263,3 +263,69 @@ This chronological log tracks all implementation activities, command executions,
   - None.
 - **Next step:**
   - Commit Phase 2 changes to Git, synchronize `report.md` to `/storage/emulated/0/UPN/report.md`, and commence Phase 3 (Simulator & Orchestration).
+
+---
+
+## 2026-10-20T06:19:00Z — Phase 3 — Mock Simulator, Webhook Security, and Orchestration Engine
+
+- **Requirement IDs addressed:** PROV-01, PROV-02, PROV-03, PROV-04, EVT-01, EVT-02, EVT-03, EVT-04, REC-01, REC-02, REC-03, REC-04, TIM-01, SM-06, SM-10, T-PRV-01, T-PRV-02, T-PRV-03, T-PRV-04, T-PRV-05, T-PRV-06, T-PRV-07, T-PRV-08, T-PRV-09, T-PRV-10, T-PRV-11, T-REC-01, T-REC-02, T-REC-03, T-REC-04, T-REC-05, OD-01, OD-02, OD-04.
+- **Files changed (created / modified / deleted):**
+  - Created: `src/providers/mod.rs`
+  - Created: `src/providers/error.rs`
+  - Created: `src/providers/mock.rs`
+  - Created: `src/providers/webhook.rs`
+  - Created: `src/orchestrator/mod.rs`
+  - Created: `src/orchestrator/service.rs`
+  - Created: `src/orchestrator/reconciliation.rs`
+  - Created: `tests/phase3_orchestrator_tests.rs`
+  - Modified: `Cargo.toml` (Added `hmac = "0.12"` and `subtle = "2.5"`)
+  - Modified: `src/lib.rs` (Exported `providers` and `orchestrator`)
+  - Modified: `src/domain/intent.rs` (Added `can_transition_to`)
+- **Commands run (exact), with exit codes:**
+  1. `cargo check -j 2` (exit 0: subtle and hmac compiled cleanly)
+  2. `cargo check -j 2` (exit 101: unused import `ProviderError`)
+  3. `cargo check -j 2` (exit 101: unused field `db`)
+  4. `cargo check -j 2` (exit 0: compiled orchestrator and providers)
+  5. `cargo test --test phase3_orchestrator_tests -j 2` (exit 101: unused mut on pay_repo)
+  6. `cargo test --test phase3_orchestrator_tests -j 2` (exit 101: 11 passed, 2 failed on state machine unpermitted transitions)
+  7. `cargo test --test phase3_orchestrator_tests -j 2` (exit 0: 13 passed)
+  8. `cargo test -j 2` (exit 0: all 30 tests passed across all test suites)
+  9. `cargo fmt --all -- --check` (exit 1: formatting diff found)
+  10. `cargo fmt --all` (exit 0)
+  11. `cargo clippy --all-targets -- -D warnings` (exit 101: match_like_matches_macro, for_kv_map, arithmetic_side_effects)
+  12. `cargo fmt --all && cargo clippy --all-targets -- -D warnings` (exit 0: zero warnings, zero clippy findings)
+  13. `grep -rnE "sqlx|axum|reqwest|hyper|tokio" src/domain/` (exit 1: 0 matches, ARC-03 strictly verified)
+- **Test results (real summary line):**
+  - `tests/phase1_domain_tests.rs`: `test result: ok. 6 passed; 0 failed; 0 ignored; finished in 0.02s`
+  - `tests/phase2_ledger_tests.rs`: `test result: ok. 11 passed; 0 failed; 0 ignored; finished in 0.68s`
+  - `tests/phase3_orchestrator_tests.rs`: `test result: ok. 13 passed; 0 failed; 0 ignored; finished in 0.40s`
+  - Total automated tests passing: 30/30 passed.
+  - Detailed tests verified:
+    - `test_t_prv_01_immediate_success_scenario`: Initiates payment, generates HMAC-signed webhook event, processes confirmation, advances state, and atomically posts balanced double-entry ledger entry.
+    - `test_t_prv_02_immediate_decline_scenario`: Simulates provider decline returning typed code and reason.
+    - `test_t_prv_03_timeout_scenario_leaves_intent_pending`: Simulates network timeout; verifies payment intent remains intact and is never blindly marked failed (TIM-01).
+    - `test_t_prv_04_duplicate_webhook_deduplication`: Verifies replay protection; duplicate delivery returns existing status without double-crediting ledger accounts.
+    - `test_t_prv_05_invalid_signature_rejected`: Tampered webhook HMAC signature rejected with `InvalidSignature`.
+    - `test_t_prv_06_malformed_webhook_routed_to_dead_letter`: Malformed JSON webhook safely recorded in dead-letter audit log without process panic.
+    - `test_t_prv_07_late_event_after_cancellation_does_not_revive`: Late confirmation arriving after cancellation preserves terminal `Cancelled` state.
+    - `test_t_prv_08_out_of_order_event_triggers_requires_review`: Out-of-order event while in `PendingPayment` routes intent to `RequiresReview` and logs audit exception.
+    - `test_t_prv_09_conflicting_event_flagged_for_review`: Conflicting failure event after payment confirmed does not overwrite confirmed state, preserving integrity per OD-02 and logging reconciliation exception.
+    - `test_t_prv_10_unknown_webhook_event_stored_in_audit`: Unfamiliar webhook event types safely recorded in audit log without unhandled error.
+    - `test_t_prv_11_rate_limited_provider`: Provider rate limiting returns typed `RateLimited` error.
+    - `test_reconciliation_scenarios`: Comprehensive reconciliation batch testing detecting exact matches (1), amount discrepancies (1), status discrepancies (1), missing in internal DB (1), and missing in provider report (1).
+    - `test_webhook_sensitive_data_redaction`: Verifies API keys, tokens, and payment card numbers are redacted prior to audit logging (EVT-03).
+- **Errors and resolutions:**
+  - *Error 1 (Unpermitted transition in tests):* Direct attempt to transition `PaymentConfirmed -> RequiresReview` failed because the canonical §9.2 table permits only `SettlementPending`. Resolution: updated service to follow OD-02 safe default (state preserved, unpermitted transition logged as reconciliation exception in audit table).
+  - *Error 2 (Clippy lints):* Refactored match expressions to `matches!`, replaced map tuple iteration with `.keys()`, and replaced arithmetic operators with `.checked_sub()` and `.saturating_sub()` to satisfy zero-arithmetic-side-effects lint.
+- **Decisions made:**
+  - Implemented HMAC-SHA256 signature verification with constant-time equality check (`subtle::ConstantTimeEq`, EVT-01).
+  - Standardized webhook replay window to 300 seconds (EVT-02).
+  - Enforced safe default for OD-02: ambiguous or conflicting events preserve current state and log audit reconciliation exceptions without automatic retry.
+- **Approvals received:**
+  - Self-contained phase progression within authorized $0 budget and offline sandbox boundary.
+- **Not done / limitations:**
+  - Localhost REST API server deferred to Phase 4.
+- **Blockers / questions for founder:**
+  - None.
+- **Next step:**
+  - Commit Phase 3 changes to Git, synchronize `report.md` to `/storage/emulated/0/UPN/report.md`, and commence Phase 4 (REST API & Local Server).
