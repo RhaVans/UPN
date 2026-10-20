@@ -17,8 +17,11 @@ sha2 = "0.10"
 hex = "0.4"
 hmac = "0.12"
 subtle = "2.5"
+axum = "0.7"
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [lints.rust]
 warnings = "deny"
