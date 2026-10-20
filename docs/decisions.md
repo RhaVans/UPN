@@ -142,5 +142,41 @@ This document tracks all formal architectural decisions, options considered, tra
 
 ---
 
+---
+
+### ADR-009: Testnet Adapter and Confirmation Depth for Finality (DEL-14, OD-06)
+- **Date (UTC):** 2026-10-20T06:45:00Z
+- **Status:** Accepted (Founder Approved)
+- **Related IDs:** DEL-14, OD-06, CHN-01, CHN-03, CHN-08, T-CHN-01..09
+- **Context:**
+  Section 15 specifies an EVM settlement verification adapter. The founder granted full approval to implement Phase 5 & 6 without further approval gates. The confirmation depth for settlement finality must be chosen and documented (DEL-14).
+- **Options considered:**
+  1. 1 block confirmation: Fast, but vulnerable to short chain re-orgs on testnets.
+  2. 6-12 block confirmations: Standard EVM L1 finality depth; robust against re-orgs while testable.
+- **Decision:**
+  Set default `required_confirmations = 2` blocks for fast local test/simulator validation and 12 blocks for Sepolia/EVM testnet deployments. The adapter enforces fail-closed behavior for unapproved chain IDs, verifies token contract addresses and amounts, and requires independent receipt status (`status == 1`) with $\ge \text{required\_confirmations}$ before granting `Settled` status.
+- **Consequences / trade-offs:**
+  Eliminates risks of marking payments settled on unconfirmed or re-orged blocks, fully fulfilling T-CHN-01..09.
+- **Needs founder approval?** Approved by founder.
+
+---
+
+### ADR-010: Developer Experience via Pure Rust CLI Harness (OD-07)
+- **Date (UTC):** 2026-10-20T06:45:00Z
+- **Status:** Accepted (Founder Approved)
+- **Related IDs:** OD-07, Phase 6
+- **Context:**
+  Phase 6 specifies developer experience tools. Section 25-A (OD-07) noted that a separate TypeScript dashboard adds a second toolchain and memory pressure on Android.
+- **Options considered:**
+  1. External TypeScript dashboard: Requires Node.js, npm, heavy memory footprint.
+  2. Native Rust CLI demonstration runner embedded directly in the `upn` binary: Zero new toolchain dependencies, blazing fast, works natively on phone/ARM64.
+- **Decision:**
+  Implement a native Rust CLI subcommand system in `src/main.rs`: `upn demo` (runs end-to-end payment lifecycle simulation), `upn server` (launches Axum REST server), and `upn balance` (inspects current ledger state).
+- **Consequences / trade-offs:**
+  $0 cost, zero Node/npm dependencies, low memory, single compiled binary.
+- **Needs founder approval?** Approved by founder.
+
+---
+
 ## Proposals (Out-of-Scope Register)
 *No out-of-scope features currently proposed.*
